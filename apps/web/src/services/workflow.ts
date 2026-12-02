@@ -22,6 +22,12 @@ export interface WorkflowOptions extends Omit<
   run?: Runner
   sync?: SyncService
   onText?: (taskId: string, column: Column, text: string) => void
+  onToolActivity?: (
+    taskId: string,
+    column: Column,
+    name: string,
+    args: Record<string, unknown>,
+  ) => void
 }
 export class WorkflowService {
   private active = new Set<string>()
@@ -85,7 +91,12 @@ export class WorkflowService {
       ),
       messages,
       writable,
-      onToolResult,
+      onToolResult: (name, args, result) => {
+        // 同时保留执行文件记录和外部工具回调，再通知界面更新计数。
+        onToolResult?.(name, args, result)
+        this.options.onToolResult?.(name, args, result)
+        this.options.onToolActivity?.(task.id, column, name, args)
+      },
       onText: (text) => this.options.onText?.(task.id, column, text),
     })
   }

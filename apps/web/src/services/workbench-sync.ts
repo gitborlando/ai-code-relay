@@ -1,3 +1,4 @@
+import { jsonFy } from '@gitborlando/utils'
 import { applySnapshot, getSnapshot } from 'mobx-keystone'
 import type { WorkbenchModel } from '../models/workbench-model'
 import { SyncService } from './sync'
@@ -6,8 +7,8 @@ import { SyncService } from './sync'
 export const workbenchRecords = (data: WorkbenchModel): Record<string, string> => {
   const snapshot = getSnapshot(data)
   const values: Record<string, string> = {
-    settings_global: JSON.stringify(snapshot.settings),
-    workspaces_meta: JSON.stringify(
+    settings_global: jsonFy(snapshot.settings),
+    workspaces_meta: jsonFy(
       snapshot.workspaces.map((workspace) => ({
         id: workspace.id,
         name: workspace.name,
@@ -17,7 +18,7 @@ export const workbenchRecords = (data: WorkbenchModel): Record<string, string> =
   }
   for (const workspace of snapshot.workspaces)
     for (const task of workspace.tasks)
-      values['task_' + task.id.replace(/[^a-zA-Z0-9_]/g, '_')] = JSON.stringify(task)
+      values['task_' + task.id.replace(/[^a-zA-Z0-9_]/g, '_')] = jsonFy(task)
   return values
 }
 export const syncWorkbench = async (

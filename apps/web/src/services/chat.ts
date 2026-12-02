@@ -62,7 +62,7 @@ export async function* readSSE(response: Response): AsyncGenerator<string> {
     reader.releaseLock()
   }
 }
-export async function chat(options: ChatOptions): Promise<string> {
+export const chat = async (options: ChatOptions): Promise<string> => {
   const messages = [...options.messages]
   let final = ''
   let reads = 0
