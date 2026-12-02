@@ -9,7 +9,10 @@ interface Context {
 }
 
 // 保留原始 JSON 字符串，以便前端计算的摘要与读取结果一致。
-export async function handle({ request }: Context, key: string): Promise<Response> {
+export const handle = async (
+  { request }: Context,
+  key: string,
+): Promise<Response> => {
   if (request.method !== 'GET' && request.method !== 'PUT')
     return new Response('方法不允许', {
       status: 405,

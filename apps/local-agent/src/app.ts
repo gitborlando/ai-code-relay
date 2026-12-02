@@ -1,4 +1,5 @@
 ﻿import { Hono } from 'hono'
+import ignore from 'ignore'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
@@ -319,15 +320,52 @@ export const createApp = async ({ origins = [] }: Options = {}): Promise<Hono> =
     if (typeof body.query !== 'string' || !body.query || body.query.length > 1000)
       throw new Error('查询必须是 1 到 1000 字符')
     const query = body.query
-    const { resolve, relative } = context(body)
+    const { base, resolve, relative } = context(body)
     const start = await resolve(body.relativePath ?? '.')
     const results: Array<{ path: string; line: number; text: string }> = []
     let truncated = false
-    const walk = async (dir: string): Promise<void> => {
+    type Rules = Array<{ dir: string; matcher: ReturnType<typeof ignore> }>
+    // 规则按目录层级生效，后面的否定规则可以覆盖上层规则。
+    const addRules = async (dir: string, rules: Rules): Promise<Rules> => {
+      const file = path.join(dir, '.gitignore')
+      try {
+        const stat = await fs.lstat(file)
+        if (stat.isSymbolicLink() || !stat.isFile()) return rules
+        const text = (await read(await resolve(relative(file)))).content
+        return [...rules, { dir, matcher: ignore().add(text) }]
+      } catch (error) {
+        if (errorCode(error) === 'ENOENT') return rules
+        throw error
+      }
+    }
+    const ignored = (file: string, directory: boolean, rules: Rules): boolean => {
+      let result = false
+      for (const rule of rules) {
+        const name =
+          path.relative(rule.dir, file).split(path.sep).join('/') +
+          (directory ? '/' : '')
+        if (!name || name === '/') continue
+        const match = rule.matcher.test(name)
+        if (match.ignored) result = true
+        else if (match.unignored) result = false
+      }
+      return result
+    }
+    let rules: Rules = []
+    let ancestor = base
+    const parts = path.relative(base, start).split(path.sep).filter(Boolean)
+    for (const part of parts) {
+      rules = await addRules(ancestor, rules)
+      ancestor = path.join(ancestor, part)
+      if (ignored(ancestor, true, rules)) return c.json({ results, truncated })
+    }
+    const walk = async (dir: string, inherited: Rules): Promise<void> => {
+      const active = await addRules(dir, inherited)
       for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
         if (entry.isSymbolicLink() || sensitive(entry.name)) continue
         const file = path.join(dir, entry.name)
-        if (entry.isDirectory()) await walk(file)
+        if (ignored(file, entry.isDirectory(), active)) continue
+        if (entry.isDirectory()) await walk(file, active)
         else if (entry.isFile()) {
           let text: string
           try {
@@ -349,7 +387,7 @@ export const createApp = async ({ origins = [] }: Options = {}): Promise<Hono> =
         if (truncated) return
       }
     }
-    await walk(start)
+    await walk(start, rules)
     return c.json({ results, truncated })
   })
   app.post('/fs/task-diff', async (c) => {

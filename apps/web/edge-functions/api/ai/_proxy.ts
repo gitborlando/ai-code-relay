@@ -4,11 +4,11 @@ interface Context {
 }
 
 // 上游地址由服务端配置，避免客户端指定任意代理目标。
-export async function proxy(
+export const proxy = async (
   { request, env }: Context,
-  endpoint: string,
-  method: 'GET' | 'POST',
-): Promise<Response> {
+  options: { endpoint: string; method: 'GET' | 'POST' },
+): Promise<Response> => {
+  const { endpoint, method } = options
   if (request.method !== method)
     return new Response('方法不允许', { status: 405, headers: { Allow: method } })
   if (!env.RELAY_BASE_URL || !env.RELAY_API_KEY)
@@ -16,7 +16,7 @@ export async function proxy(
   let url: URL
   try {
     url = new URL(env.RELAY_BASE_URL.replace(/\/+$/, '') + endpoint)
-    if (url.protocol !== 'https:') throw new Error('仅支持 HTTPS')
+    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('地址协议无效')
   } catch {
     return new Response('模型服务地址无效', { status: 503 })
   }

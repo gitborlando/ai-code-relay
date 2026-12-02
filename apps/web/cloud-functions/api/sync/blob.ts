@@ -5,7 +5,7 @@ interface Context {
 }
 
 // 以内容 SHA-256 作为地址，上传时校验内容与地址一致。
-export async function onRequest({ request }: Context): Promise<Response> {
+export const onRequest = async ({ request }: Context): Promise<Response> => {
   const hash = new URL(request.url).searchParams.get('hash')
   if (!hash || !/^[a-f0-9]{64}$/.test(hash))
     return new Response('摘要无效', { status: 400 })

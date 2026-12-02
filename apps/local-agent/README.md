@@ -10,7 +10,7 @@ Node.js 20+。安装依赖后运行 `npm start`，固定监听 `127.0.0.1:3721`�
 - `GET /roots?workspaceId=w` → `{ "workspaceId": "w", "roots": [{ "id": "r", "label": "项目", "absolutePath": "绝对路径" }] }`；未配置时返回空数组。
 - `PUT /roots`，`{ "workspaceId": "w", "roots": [{ "id": "r", "label": "项目", "absolutePath": "绝对路径" }] }` → `{ "workspaceId": "w", "roots": [...] }`。整组替换该 workspace 的根目录；空数组清空。绝对路径须为本机已存在的目录。
 - `POST /fs/list_dir`，`{ "workspaceId": "w", "rootId": "r", "relativePath": "." }` → `{ "path": ".", "entries": [{ "name": "src", "type": "directory" }] }`；`relativePath` 可省略，默认根目录。
-- `POST /fs/search_text`，`{ "workspaceId": "w", "rootId": "r", "relativePath": ".", "query": "文字" }` → `{ "results": [{ "path": "src/a.ts", "line": 1, "text": "文字" }], "truncated": false }`；`relativePath` 可省略，最多 200 条。
+- `POST /fs/search_text`，`{ "workspaceId": "w", "rootId": "r", "relativePath": ".", "query": "文字" }` → `{ "results": [{ "path": "src/a.ts", "line": 1, "text": "文字" }], "truncated": false }`；`relativePath` 可省略，最多 200 条；搜索遵循根目录及其子目录的 `.gitignore` 规则。
 - `POST /fs/read_file`，`{ "workspaceId": "w", "rootId": "r", "relativePath": "src/a.ts" }` → `{ "path": "src/a.ts", "content": "...", "encoding": "utf8", "newline": "\n" }`。
 - `POST /fs/write_file`，`{ "workspaceId": "w", "rootId": "r", "relativePath": "src/a.ts", "content": "..." }` → `{ "path": "src/a.ts", "ok": true }`。
 - `POST /fs/task-diff`，`{ "workspaceId": "w", "rootId": "r", "relativePath": "." }` → `{ "diff": "Git 补丁" }`。`relativePath` 可省略，默认整个根目录；包含相对 HEAD 的变更和未跟踪文件，根目录须位于已有提交的 Git 仓库内。
