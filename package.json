@@ -22,7 +22,7 @@
     "singleQuote": true,
     "jsxBracketSameLine": true,
     "jsxSingleQuote": true,
-    "bracketSameLine": false
+    "bracketSameLine": true
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
