@@ -89,12 +89,16 @@ export const chat = async (options: ChatOptions): Promise<string> => {
       signal: options.signal,
     })
     let content = ''
+    let finishReason: string | null = null
     const calls = new Map<number, ToolCall>()
     for await (const data of readSSE(response)) {
       if (data === '[DONE]') break
       const event = JSON.parse(data)
       if (event.error) throw new Error(event.error.message || '模型返回错误')
-      const delta = event.choices?.[0]?.delta
+      const choice = event.choices?.[0]
+      if (typeof choice?.finish_reason === 'string')
+        finishReason = choice.finish_reason
+      const delta = choice?.delta
       if (!delta) continue
       if (typeof delta.content === 'string') {
         content += delta.content
@@ -108,6 +112,10 @@ export const chat = async (options: ChatOptions): Promise<string> => {
         calls.set(item.index, call)
       }
     }
+    // 只有明确结束的响应才能产生阶段结果，断流或截断需要重试。
+    if (finishReason !== (calls.size ? 'tool_calls' : 'stop'))
+      throw new Error('模型响应未完整结束：' + (finishReason ?? '连接中断'))
+
     final += content
     if (!calls.size) return final
     const list = [...calls.entries()]
