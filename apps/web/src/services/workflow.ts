@@ -15,10 +15,8 @@ import { imageContent } from './image-service'
 import { SyncService } from './sync'
 
 type Runner = (options: ChatOptions) => Promise<string>
-export interface WorkflowOptions extends Omit<
-  ChatOptions,
-  'model' | 'messages' | 'writable' | 'onText'
-> {
+export interface WorkflowOptions
+  extends Omit<ChatOptions, 'model' | 'messages' | 'writable' | 'onText'> {
   run?: Runner
   sync?: SyncService
   onText?: (taskId: string, column: Column, text: string) => void

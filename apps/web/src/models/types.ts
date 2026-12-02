@@ -24,7 +24,8 @@ export interface ImageUrlPart {
   image_url: { url: string; detail?: 'auto' | 'low' | 'high' }
 }
 export type MessageContent =
-  string | Array<{ type: 'text'; text: string } | ImageUrlPart>
+  | string
+  | Array<{ type: 'text'; text: string } | ImageUrlPart>
 export interface Message {
   id: string
   role: 'user' | 'assistant' | 'tool'

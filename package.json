@@ -21,7 +21,8 @@
     "objectWrap": "collapse",
     "singleQuote": true,
     "jsxBracketSameLine": true,
-    "jsxSingleQuote": true
+    "jsxSingleQuote": true,
+    "bracketSameLine": false
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

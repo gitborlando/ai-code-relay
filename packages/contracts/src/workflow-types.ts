@@ -2,7 +2,11 @@
 export type Role = 'proposer' | 'merger' | 'executor' | 'reviewer'
 export type MainSlot = 'proposalA' | 'proposalB' | 'merge' | 'execute' | 'review'
 export type ArtifactKind =
-  'proposal' | 'crossReview' | 'executionPlan' | 'changeSet' | 'review'
+  | 'proposal'
+  | 'crossReview'
+  | 'executionPlan'
+  | 'changeSet'
+  | 'review'
 
 // 阶段之间只交接明确版本的产物。
 export interface Artifact {
