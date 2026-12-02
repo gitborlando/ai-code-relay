@@ -1,0 +1,8 @@
+{
+  "name": "@council/contracts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

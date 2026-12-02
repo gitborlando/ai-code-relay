@@ -1,0 +1,31 @@
+{
+  "name": "@council/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "mobx": "^6.13.0",
+    "mobx-keystone": "^1.16.0",
+    "mobx-react-lite": "^4.1.0",
+    "@ark-ui/react": "^5.0.0",
+    "lucide-react": "^0.468.0",
+    "@emotion/react": "^11.14.0",
+    "zod": "^3.24.0",
+    "@gitborlando/utils": "5.9.0",
+    "@edgeone/pages-blob": "^0.0.14"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "@babel/plugin-proposal-decorators": "^7.25.0",
+    "@emotion/babel-plugin": "^11.13.5",
+    "vite": "^6.0.0"
+  }
+}

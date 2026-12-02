@@ -1,0 +1,33 @@
+{
+  "name": "ai-council-relay",
+  "private": true,
+  "packageManager": "pnpm@9.14.4",
+  "scripts": {
+    "prepare": "simple-git-hooks",
+    "dev:web": "pnpm --filter @council/web dev",
+    "dev:agent": "pnpm --filter @council/local-agent dev",
+    "typecheck": "pnpm -r --if-present typecheck"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpm exec pretty-quick --staged"
+  },
+  "prettier": {
+    "printWidth": 85,
+    "endOfLine": "lf",
+    "useTabs": false,
+    "tabWidth": 2,
+    "semi": false,
+    "objectWrap": "collapse",
+    "singleQuote": true,
+    "jsxBracketSameLine": true,
+    "jsxSingleQuote": true
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "prettier": "^3.5.0",
+    "pretty-quick": "^4.2.2",
+    "simple-git-hooks": "^2.13.0",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.0"
+  }
+}
