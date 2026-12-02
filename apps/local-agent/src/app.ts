@@ -244,8 +244,10 @@ export const createApp = async ({ origins = [] }: Options = {}): Promise<Hono> =
               if (errorCode(cause) !== 'EEXIST') throw cause
             }
             stat = await fs.lstat(current)
-          } else if (!parent && missing) break
-          else throw error
+          } else if (missing) {
+            // 已删除的目录也属于 Git 差异；不存在的后续路径无需再检查。
+            break
+          } else throw error
         }
         if (stat.isSymbolicLink()) throw new Error('不允许符号链接')
         if (parent && !stat.isDirectory()) throw new Error('父路径必须是目录')
