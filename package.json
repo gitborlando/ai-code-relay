@@ -4,9 +4,10 @@
   "packageManager": "pnpm@9.14.4",
   "scripts": {
     "prepare": "simple-git-hooks",
+    "dev": "tsx dev.ts",
     "dev:web": "pnpm --filter @council/web dev",
     "dev:agent": "pnpm --filter @council/local-agent dev",
-    "typecheck": "pnpm -r --if-present typecheck"
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r --if-present typecheck"
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm exec pretty-quick --staged"
