@@ -4,7 +4,8 @@
     "jsx": "react-jsx",
     "jsxImportSource": "@emotion/react",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["node"]
+    "types": ["node"],
+    "noUncheckedIndexedAccess": true
   },
   "include": ["src", "edge-functions", "cloud-functions", "vite.config.ts"]
 }

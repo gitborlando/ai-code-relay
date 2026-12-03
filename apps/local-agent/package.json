@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@council/contracts": "workspace:*",
     "@gitborlando/utils": "5.9.0",
     "@hono/node-server": "^1.13.8",
     "hono": "^4.6.16",

@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@council/contracts": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "mobx": "^6.13.0",
