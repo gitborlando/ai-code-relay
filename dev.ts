@@ -1,17 +1,8 @@
 import { spawn } from 'node:child_process'
-import { resolve } from 'node:path'
 
-// 同时启动本机代理与 EdgeOne 本地开发服务。
-const commands = [
-  { command: 'pnpm', args: ['dev:agent'], cwd: process.cwd() },
-  { command: 'edgeone', args: ['pages', 'dev'], cwd: resolve('apps/web') },
-]
-const children = commands.map(({ command, args, cwd }) =>
-  spawn(command, args, {
-    cwd,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  }),
+// 从仓库根目录并发启动本机代理和 Vite。
+const children = ['dev:agent', 'dev:web'].map((script) =>
+  spawn('pnpm', [script], { stdio: 'inherit', shell: process.platform === 'win32' }),
 )
 
 // 任一进程退出或启动失败时，关闭另一个进程。
@@ -25,7 +16,7 @@ const stop = (code: number) => {
 }
 for (const child of children) {
   child.on('error', (error) => {
-    console.error('启动失败，请确认已安装 EdgeOne CLI：', error.message)
+    console.error('开发服务启动失败：', error.message)
     stop(1)
   })
   child.on('exit', (code) => stop(code ?? 1))

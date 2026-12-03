@@ -1,24 +1,30 @@
-# ai-council-relay
+# Code Relay
 
-多模型本地编程工作台：独立方案、交叉互审、融合、执行和复查。
+多模型本地编程工作台。五个协作栏分别承担 A/B 方案、合并、执行和复查，支持交叉互审、主栏追问和消息旁注。
 
-## 准备
+## 启动
 
-安装 Node.js、pnpm、Git 和 EdgeOne CLI。运行 `pnpm install`。复制 `.env.example`，在 EdgeOne Pages 的项目环境变量中填写：
+安装 Node.js 20.12+、pnpm 和 Git。在仓库根目录把 `.env.example` 复制为 `.env`，填写 OpenAI 兼容中转的 `RELAY_BASE_URL` 和 `RELAY_API_KEY`。如果此前在 `apps/web/.env` 保存了模型配置，将这两项复制到根目录的 `.env`。
 
-- `RELAY_BASE_URL`：兼容接口的基础地址，例如 `https://example.com/v1`。
-- `RELAY_API_KEY`：模型中转站密钥。
+```sh
+pnpm install
+pnpm dev
+```
 
-在腾讯云 EdgeOne Pages 控制台创建 KV 命名空间，并绑定变量名 `WORKBENCH_KV`。创建名为 `workbench-blobs` 的 Blob 存储，供图片附件使用。部署项目根目录选择 `apps/web`，构建命令使用 `pnpm build`，输出目录使用 `dist`。在 `apps/web` 目录运行 `edgeone pages link`，按提示关联项目，让本地调试读取项目配置。
+打开 Vite 在终端显示的地址，默认是 `http://127.0.0.1:3722`。在「设置 → 连接与安全」填写启动日志所提示的本机代理令牌，并保留默认代理地址 `http://127.0.0.1:3721`。工作台通过代理加载模型、转发对话和访问同步接口。
 
-## 本地运行
+新建工作区、绑定本机项目目录，并为各协作栏选择模型。用户主动启动执行或返工时，模型可以修改已绑定目录中的文件。Git 根目录支持结构化 diff 与执行前检查点，恢复需要用户确认。[本机代理说明](apps/local-agent/README.md)
 
-在项目根目录运行 `pnpm dev`。这会启动本机代码代理，并在 `apps/web` 中运行 `edgeone pages dev`；EdgeOne CLI 会启动前端和函数调试服务。按命令行提示打开页面。
+## 腾讯云 COS 同步
 
-部署后的网页需要访问本机代理时，在启动前设置 `LOCAL_AGENT_ORIGINS`，值为网页的完整来源，如 `https://example.edgeone.app`；多个来源用英文逗号分隔。代理仅监听本机 `127.0.0.1:3721`。
+工作台快照保存在浏览器的 IndexedDB 中。启用多设备同步或图片附件时，在根目录 `.env` 填写 `COS_SECRET_ID`、`COS_SECRET_KEY`、带 APPID 的 `COS_BUCKET` 和 `COS_REGION`。`COS_PREFIX` 默认为 `code-relay/`。使用私有存储桶，并将密钥权限限制为指定前缀内的对象读写。同一组设备使用相同的存储桶和前缀。密钥由本机代理读取。
 
-在页面创建工作区、绑定本机目录、选择模型后即可创建任务。复查读取工作区 Git 改动，包含新增的未跟踪文件；目录需要位于已有提交的 Git 仓库内。
+COS 将同步清单、实体记录和图片分别保存在 `manifest.json`、`records/` 和 `blobs/` 下。原先存储在 EdgeOne 的云数据需要单独迁移。使用同一浏览器地址和端口时，工作台会继续读取该站点已有的 IndexedDB 数据。浏览器按地址和端口隔离本地存储。如果你在 `5173` 上已有工作区或浏览器设置，可运行 `pnpm dev:web --port 5173`，再用原来的地址访问。配置了 COS 的设备也可以在新端口登录代理后同步工作区。
+
+更新同步清单时，代理会核对 COS ETag 并透传条件头。标准 COS 存储桶的 PUT 文档没有承诺 `If-Match` 原子生效，多台设备同时提交仍有覆盖风险。
 
 ## 校验
 
-运行 `pnpm typecheck`、`pnpm exec prettier --check .` 和 `pnpm --filter @council/web build`。
+- `pnpm --filter @code/local-agent typecheck`
+- `pnpm --filter @code/web typecheck`
+- `pnpm --filter @code/web build`

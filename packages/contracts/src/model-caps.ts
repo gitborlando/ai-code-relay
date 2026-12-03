@@ -6,12 +6,14 @@ import {
 } from './domain.js'
 import { AppError } from './errors.js'
 
+// 提供各思考档位的默认令牌预算
 export const defaultBudgets: Record<EffortLevel, number> = {
   low: 1024,
   medium: 4096,
   high: 8192,
 }
 
+// 按模型能力生成请求的思考参数
 export function resolveReasoningParams({
   effort,
   capability,

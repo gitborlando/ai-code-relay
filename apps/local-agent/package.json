@@ -1,20 +1,23 @@
-﻿{
-  "name": "@council/local-agent",
+{
+  "name": "@code/local-agent",
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./app": "./src/app.ts"
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@council/contracts": "workspace:*",
-    "@gitborlando/utils": "5.9.0",
+    "@code/contracts": "workspace:*",
     "@hono/node-server": "^1.13.8",
+    "@hono/zod-validator": "^0.4.3",
     "hono": "^4.6.16",
     "ignore": "^7.0.0",
-    "tinyglobby": "^0.2.12",
+    "undici": "^6",
     "zod": "^3.24.0"
   },
   "devDependencies": {
@@ -23,6 +26,6 @@
     "typescript": "7.0.2"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.12"
   }
 }

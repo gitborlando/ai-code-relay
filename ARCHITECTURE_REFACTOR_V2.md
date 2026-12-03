@@ -1,4 +1,4 @@
-# ai-council-relay V2 架构重构总纲与分步施工文档
+# Code Relay V2 架构重构总纲与分步施工文档
 
 > **文档性质**：权威架构设计与逐阶段施工指令书。施工 AI 必须严格遵循本文档的目录结构、类型契约、模块职责边界、依赖方向、工程约束与验收标准，**禁止自行降级方案、跳过分层、偷懒使用 `as any` 或绕过契约手写重复类型**。
 
@@ -16,8 +16,8 @@
 ### 0.2 绝对禁令（验收一票否决项）
 
 - **禁止类型塌陷**：严禁出现 `any`、`as any`、`@ts-ignore`、`@ts-expect-error`、`as unknown as X`（除非位于边界反序列化函数内且紧跟 Zod `safeParse`）。
-- **禁止多头定义类型**：所有跨包、跨接口、领域持久化、LLM Tool 入参/出参、错误码的类型**必须**来自 `@council/contracts`，严禁在 `apps/web` 或 `apps/local-agent` 重新定义同名/近似类型。
-- **禁止裸文案判断错误**：严禁 `error.message.includes('404')` 等字符串匹配逻辑；所有业务/网络/系统错误必须使用 `@council/contracts` 的 `AppError` 与 `ErrorCode` 枚举。
+- **禁止多头定义类型**：所有跨包、跨接口、领域持久化、LLM Tool 入参/出参、错误码的类型**必须**来自 `@code/contracts`，严禁在 `apps/web` 或 `apps/local-agent` 重新定义同名/近似类型。
+- **禁止裸文案判断错误**：严禁 `error.message.includes('404')` 等字符串匹配逻辑；所有业务/网络/系统错误必须使用 `@code/contracts` 的 `AppError` 与 `ErrorCode` 枚举。
 - **禁止绕过响应式**：所有读取 MobX / `mobx-keystone` 状态的 React 组件必须用 `observer()` 包裹；严禁根部 `refresh(v => v + 1)` 强制整树重渲染。
 - **禁止在渲染层写业务逻辑**：组件中禁止直接调用 `fetch`、拼接 Prompt、解析 VS Code 引用、操作 `localStorage` / `IndexedDB` 或维护全局业务 `useState`。
 - **禁止同步大对象写 `localStorage`**：工作台领域数据必须经由 `IndexedDB` 异步增量持久化。
@@ -31,14 +31,14 @@
 
 - **`packages/contracts`**：
   - `dependencies`: `zod` (`^3.24.0`)、`zod-to-json-schema`（用于从 Zod 单源生成 LLM Function Calling JSON Schema）。
-  - `package.json` 必须配置规范的 `exports` 字段（同时支持源码 TS 直引，便于 Vite 与 `tsx` 无构建步骤联动），并让 `apps/web` 与 `apps/local-agent` 通过 `"@council/contracts": "workspace:*"` 显式依赖。
+  - `package.json` 必须配置规范的 `exports` 字段（同时支持源码 TS 直引，便于 Vite 与 `tsx` 无构建步骤联动），并让 `apps/web` 与 `apps/local-agent` 通过 `"@code/contracts": "workspace:*"` 显式依赖。
 - **`apps/local-agent`**：
   - 保留：`hono`、`@hono/node-server`、`ignore`、`zod`。
-  - 新增：`@council/contracts: workspace:*`、`@hono/zod-validator`。
+  - 新增：`@code/contracts: workspace:*`、`@hono/zod-validator`。
   - 移除闲置依赖：`tinyglobby`、`@gitborlando/utils`（若不再使用）。
 - **`apps/web`**：
   - 保留：`react`、`react-dom`、`mobx`、`mobx-keystone`、`mobx-react-lite`、`@ark-ui/react`、`@emotion/react`、`lucide-react`、`zod`、`@edgeone/pages-blob`。
-  - 新增：`@council/contracts: workspace:*`、`hono`（仅用于 `hono/client` 的 `hc` RPC 客户端）、`@council/local-agent: workspace:*`（仅作为 `devDependencies` 做 `import type { LocalAgentApp }`，绝不打包运行时代码）、`idb`（轻量标准 IndexedDB Promise 封装）。
+  - 新增：`@code/contracts: workspace:*`、`hono`（仅用于 `hono/client` 的 `hc` RPC 客户端）、`@code/local-agent: workspace:*`（仅作为 `devDependencies` 做 `import type { LocalAgentApp }`，绝不打包运行时代码）、`idb`（轻量标准 IndexedDB Promise 封装）。
   - 注意：`apps/web/tsconfig.json` 中 `noUncheckedIndexedAccess: true` 必须打开，与 `local-agent` 保持同等严格度。
   - 注意：`packages/contracts` 与 `apps/web` 的 `tsconfig.json` 需确保兼容 `mobx-keystone` 的 TC39 Stage 3 装饰器配置（`experimentalDecorators: false`, `useDefineForClassFields: true`），与 `vite.config.ts` 中 `@babel/plugin-proposal-decorators` (`version: '2023-11'`) 严格对齐。
 
@@ -47,7 +47,7 @@
 ## 1. 目标全景架构图
 
 ```text
-ai-council-relay/
+ai-code-relay/
 ├── packages/
 │   └── contracts/                    # [Phase 1] 单一真相源（Zero Runtime Side Effects）
 │       └── src/
@@ -68,7 +68,7 @@ ai-council-relay/
 │   │       │   ├── path-guard.ts     # 根目录校验 + 逐级 lstat 防 symlink + 敏感路径拦截
 │   │       │   └── auth.ts           # Origin 白名单 + 本地 Capability Token 鉴权
 │   │       ├── workspace/
-│   │       │   └── root-store.ts     # 本机根目录持久化（~/.council-relay/roots.json，原子写）
+│   │       │   └── root-store.ts     # 本机根目录持久化（~/.code-relay/roots.json，原子写）
 │   │       ├── fs/
 │   │       │   ├── codec.ts          # UTF-8 / UTF-8-BOM / UTF-16LE / UTF-16BE + 换行符保真
 │   │       │   ├── write-queue.ts    # 按 workspaceId 串行写队列
@@ -147,7 +147,7 @@ ai-council-relay/
 │               ├── sidebar/          # 工作区列表 + 新建工作区 + 同步状态指示
 │               ├── workspace/        # 工作区头 + 本机根目录管理 + 同步操作/冲突解决弹窗
 │               ├── task/             # 任务列表 + 新建任务表单（含粘贴图片/引用展开）+ 阶段操作栏
-│               ├── council-board/    # 五栏协作面板 + 流式输出 + Tool Trace 折叠时间线 + 中止按钮 + 旁注卡片
+│               ├── code-board/    # 五栏协作面板 + 流式输出 + Tool Trace 折叠时间线 + 中止按钮 + 旁注卡片
 │               └── settings/         # 模型列表配置 + 思考参数表 + 角色 Prompt + 本地代理 Token/云端 Token 设置
 ```
 
@@ -256,7 +256,7 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 
 #### 1.3 Phase 1 自检标准（通过后直接进入 Phase 2）
 
-- `packages/contracts` 可被 `apps/web` 和 `apps/local-agent` 正常 `import { ... } from '@council/contracts'`。
+- `packages/contracts` 可被 `apps/web` 和 `apps/local-agent` 正常 `import { ... } from '@code/contracts'`。
 - 所有函数、类型声明、Schema、类及成员均已补齐 `// 中文注释`，且未创建任何测试文件。
 - `pnpm typecheck` 与 `pnpm exec prettier --check .` 全绿。
 
@@ -275,8 +275,8 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 
 1. **`security/auth.ts`（Origin 白名单 + Capability Token 双重防线）**：
 
-   - 启动时从环境变量 `LOCAL_AGENT_TOKEN` 读取令牌；若未设置，则在 `~/.council-relay/agent-token` 自动生成并持久化一个 32 字节 hex 随机令牌（文件权限 `0o600`），启动日志打印令牌或提示路径（开发模式 `NODE_ENV=development` 允许通过配置或显式开关简化配对，但**生产与默认启动必须校验 `X-Council-Token` 请求头**）。
-   - CORS 规则：允许显式配置的 `LOCAL_AGENT_ORIGINS` 及 `http://localhost:*` / `http://127.0.0.1:*`；`Access-Control-Allow-Headers` 必须包含 `Content-Type, X-Council-Token`；`Access-Control-Allow-Private-Network: true`。
+   - 启动时从环境变量 `LOCAL_AGENT_TOKEN` 读取令牌；若未设置，则在 `~/.code-relay/agent-token` 自动生成并持久化一个 32 字节 hex 随机令牌（文件权限 `0o600`），启动日志打印令牌或提示路径（开发模式 `NODE_ENV=development` 允许通过配置或显式开关简化配对，但**生产与默认启动必须校验 `X-Code-Token` 请求头**）。
+   - CORS 规则：允许显式配置的 `LOCAL_AGENT_ORIGINS` 及 `http://localhost:*` / `http://127.0.0.1:*`；`Access-Control-Allow-Headers` 必须包含 `Content-Type, X-Code-Token`；`Access-Control-Allow-Private-Network: true`。
    - `/health` 端点允许免 Token 探测存活（但不泄露任何路径或敏感配置，仅返回 `{ ok, version, capabilities }`），其余所有接口必须通过 Origin + Token 双重校验，失败返回 `401/403` 标准 `ErrorEnvelope`。
 
 2. **`security/path-guard.ts`（路径沙箱守卫）**：
@@ -289,7 +289,7 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 
 3. **`workspace/root-store.ts`（本机根目录持久化权威源）**：
 
-   - 默认持久化路径 `~/.council-relay/roots.json`（支持构造注入自定义路径）。
+   - 默认持久化路径 `~/.code-relay/roots.json`（支持构造注入自定义路径）。
    - 启动自动加载；`setRoots(workspaceId, roots)` 校验每个路径真实存在、非符号链接、非敏感目录、`realpath` 归一化后，通过 **写临时文件 + `fs.rename` 原子落盘**。
    - 进程重启不丢失配置，前端不再需要每次跑任务前强行 `PUT /roots` 兜底（仅在用户修改绑定目录时调用）。
 
@@ -361,19 +361,19 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 
 #### 3.2 领域模型树设计（`apps/web/src/domain/`）
 
-每个实体都必须是独立的 `@model('council/...')` Keystone Model，使用 `@computed`（MobX）与 `@modelAction` 封装所有不变式：
+每个实体都必须是独立的 `@model('code/...')` Keystone Model，使用 `@computed`（MobX）与 `@modelAction` 封装所有不变式：
 
-1. **`ArtifactModel` (`@model('council/Artifact')`)**：
+1. **`ArtifactModel` (`@model('code/Artifact')`)**：
    - 字段对齐 `ArtifactSchema`：`id`, `kind`, `version`, `content`, `createdAt`, `parentIds: string[]`, `roundId?`, `runId?`, `files?`, `checkpointRef?`。
-2. **`MessageModel` (`@model('council/Message')`)**：
+2. **`MessageModel` (`@model('code/Message')`)**：
    - 字段：`id`, `role`, `content`, `attachments`, `toolTrace`（可选，保存该轮工具调用摘要供历史回看）, `createdAt`。
-3. **`NoteModel` (`@model('council/Note')`)**：
+3. **`NoteModel` (`@model('code/Note')`)**：
    - 字段：`id`, `messageId`, `column`, `selection`, `messages: MessageModel[]`。
    - 方法：`setSelection()`, `addMessage()`, `@computed get hasAssistantReply()`, `@computed get adoptionText()`（将原本散落在 `note-card.tsx` 里的“采纳旁注”文案生成内聚到领域模型！）。
-4. **`ColumnModel` (`@model('council/Column')`)**：
+4. **`ColumnModel` (`@model('code/Column')`)**：
    - 字段：`key: Column`, `selection`, `messages: MessageModel[]`。
    - 方法：`setSelection()`, `addMessage()`, `@computed get chatHistory()`。
-5. **`TaskModel` (`@model('council/Task')`)（核心充血聚合根）**：
+5. **`TaskModel` (`@model('code/Task')`)（核心充血聚合根）**：
    - 字段：`id`, `name`, `requirement`, `attachments`, `columns: Record<Column, ColumnModel>`, `notes: NoteModel[]`, `artifacts: ArtifactModel[]`, `updatedAt`。
    - **产物 DAG 与状态机 `@computed`（全集中在此，UI 和 Workflow 只读这些派生属性）**：
      - `latestArtifact(kind: ArtifactKind): ArtifactModel | undefined`
@@ -383,27 +383,27 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
      - `get mergeInputs(): { mode: 'reviews' | 'proposals'; left: ArtifactModel; right: ArtifactModel } | undefined`
      - `get stageCapabilities()`：返回各按钮精确的可用状态与不可用原因（`canPropose`, `canCrossReview`, `canMerge`, `canExecute`, `canReview`, `canRework`）。
    - `@modelAction`：`addArtifact(...)`（自动计算递增版本号 + 维护 `parentIds` + 更新 `updatedAt`）、`createNote(...)`、`removeNote(...)`、`notesForMessage(messageId)`。
-6. **`WorkspaceModel` (`@model('council/Workspace')`)**：
+6. **`WorkspaceModel` (`@model('code/Workspace')`)**：
    - 字段：`id`, `name`, `tasks: TaskModel[]`, `updatedAt`。
    - 方法：`createTask(...)`, `removeTask(taskId)`, `findTask(taskId)`, `requireTask(taskId)`。
-7. **`SettingsModel` (`@model('council/Settings')`)**：
+7. **`SettingsModel` (`@model('code/Settings')`)**：
    - 字段：`prompts`, `modelCaps`, `updatedAt`。
    - 方法：`setPrompt()`, `setModelCapability()`, `removeModelCapability()`, `capabilityFor(model)`。
-8. **`WorkbenchModel` (`@model('council/Workbench')`)**：
+8. **`WorkbenchModel` (`@model('code/Workbench')`)**：
    - 顶层根：`schemaVersion`, `workspaces: WorkspaceModel[]`, `settings: SettingsModel`。
-   - 提供 `toDomainSnapshot()` 与静态工厂 `fromDomainSnapshot(raw)`（内部调用 `@council/contracts` 的 `migrateWorkbenchSnapshot` 完成 V1->V2 升级与 Zod 校验）。
+   - 提供 `toDomainSnapshot()` 与静态工厂 `fromDomainSnapshot(raw)`（内部调用 `@code/contracts` 的 `migrateWorkbenchSnapshot` 完成 V1->V2 升级与 Zod 校验）。
 
 #### 3.3 异步增量持久化（`apps/web/src/infra/persistence/`）
 
 1. **`idb-store.ts`**：
-   - 基于 `idb` 建立数据库 `council-workbench-db`（version 1），拆分为 4 个 ObjectStore：
+   - 基于 `idb` 建立数据库 `code-workbench-db`（version 1），拆分为 4 个 ObjectStore：
      - `meta`（存 `schemaVersion`、本地同步 `baseRevs` 映射、墓碑记录）
      - `settings`（单条 `global`）
      - `workspaces`（按 `workspace.id` 存元数据 `{ id, name, taskIds, updatedAt }`）
      - `tasks`（按 `task.id` 存完整 Task 快照）
    - 提供可注入的 `StorageAdapter` 接口，解耦具体存储实现。
 2. **`persistence-driver.ts`**：
-   - **首次启动迁移**：若 IndexedDB 为空但 `localStorage` 存在旧 key `council-workbench-v2`，自动读取、跑 `migrateWorkbenchSnapshot`、写入 IndexedDB 并标记迁移完成（不破坏旧 key 直到成功写入）。
+   - **首次启动迁移**：若 IndexedDB 为空但 `localStorage` 存在旧 key `code-workbench-v2`，自动读取、跑 `migrateWorkbenchSnapshot`、写入 IndexedDB 并标记迁移完成（不破坏旧 key 直到成功写入）。
    - **增量脏追踪**：监听 `mobx-keystone` 的 `onPatch(workbench, (patch) => ...)`：
      - 根据 `patch.path` 精确识别变动的聚合（`settings` / 哪个 `workspaceId` / 哪个 `taskId` / 删除事件）；
      - 将变更聚合 ID 加入 `dirtySet`，经 **300ms 防抖**后在一个 IndexedDB 事务中只写入发生变化的记录；
@@ -439,7 +439,7 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 
    - 独立的 `parseSSE(response: Response): AsyncGenerator<string>`（处理分块、CRLF、多行 data、末尾无空行、异常状态转为 `AppError('UPSTREAM_LLM_ERROR', ...)`）。
    - `interface LlmProvider { streamChat(req: LlmChatRequest, signal?: AbortSignal): AsyncIterable<StreamEvent> }`。
-   - 默认实现 `OpenAiCompatProvider`：对接 `/api/ai/chat`，内部调用 `@council/contracts` 的 `resolveReasoningParams` 注入思考参数，支持在请求头附带云端鉴权 Token，同时解析 `delta.reasoning_content` 与 `delta.content`。
+   - 默认实现 `OpenAiCompatProvider`：对接 `/api/ai/chat`，内部调用 `@code/contracts` 的 `resolveReasoningParams` 注入思考参数，支持在请求头附带云端鉴权 Token，同时解析 `delta.reasoning_content` 与 `delta.content`。
 
 3. **`engine/tool-registry.ts`（声明式工具注册 + 洋葱中间件）**：
 
@@ -447,7 +447,7 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
    - `ToolMiddleware`: `(ctx, call, next) => Promise<ToolExecutionResult>`。
    - 内置 4 个正交中间件（严格按序套娃）：
      1. `permissionGuardMiddleware`：按 `TOOL_CATALOG` 的 `permission` 字段与 `ctx.writable` 校验权限，越权抛 `AppError('TOOL_PERMISSION_DENIED', ...)`。
-     2. `zodValidationMiddleware`：用 `@council/contracts` 中对应的 Zod Schema 校验模型输出的 `arguments`，非法直接返回结构化错误给模型自纠。
+     2. `zodValidationMiddleware`：用 `@code/contracts` 中对应的 Zod Schema 校验模型输出的 `arguments`，非法直接返回结构化错误给模型自纠。
      3. `budgetAndHashGuardMiddleware`：控制单次运行 `read_file` 上限（默认 40）；对 `read_file` 返回的 `contentHash` 记录到 `ctx.readCache`；提醒模型先读后改。
      4. `telemetryMiddleware`：计算单次工具耗时，触发 `tool_call_started` / `tool_call_finished` 事件（附脱敏参数摘要）。
    - 注册全部 5 个工具：`list_dir`、`read_file`、`search_text`、`edit_file`、`write_file`（均通过 `LocalAgentClient` 强类型接口调用，不再手写 `if/else` 字符串分支）。
@@ -507,9 +507,9 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 #### 5.2 Hono RPC 客户端与健康监控（`apps/web/src/infra/local-agent/`）
 
 1. **`client.ts`**：
-   - 基于 `import { hc } from 'hono/client'` 和 `import type { LocalAgentApp } from '@council/local-agent/app'` 构建强类型客户端。
+   - 基于 `import { hc } from 'hono/client'` 和 `import type { LocalAgentApp } from '@code/local-agent/app'` 构建强类型客户端。
    - **零 `as` 断言**：所有方法（`health`, `getRoots`, `putRoots`, `listDir`, `readFile`, `editFile`, `writeFile`, `searchText`, `getDiff`, `createCheckpoint`, `restoreCheckpoint`）均享完整类型推导。
-   - 自动注入 `X-Council-Token` 请求头（从本地安全配置读取，可在设置页配置）；非 2xx 响应统一解析为 `AppError` 抛出。
+   - 自动注入 `X-Code-Token` 请求头（从本地安全配置读取，可在设置页配置）；非 2xx 响应统一解析为 `AppError` 抛出。
    - 代理地址通过可配置项注入（默认 `import.meta.env.VITE_LOCAL_AGENT_URL || 'http://127.0.0.1:3721'`）。
 2. **`health-monitor.ts`**：
    - MobX 可观察服务，状态机 `checking | online | unauthorized | offline`，携带 `capabilities: { rg, git }`；提供 `start()` / `stop()` / `checkNow()`，支持页面切后台（`document.visibilityState === 'hidden'`）自动暂停轮询，切回前台立即探活。
@@ -585,8 +585,8 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
    - 任务切换列表与删除确认（走 `ConfirmDialog`）。
    - `TaskCreateForm`：内部自管草稿，支持粘贴/上传图片、内嵌 VS Code 引用自动经 `RefResolver` 展开并给出 Toast 警告。
    - `TaskActionBar`：按钮禁用态**完全驱动自 `task.stageCapabilities`**（悬浮提示为何不可点，如“请先生成 A/B 方案”）；运行中实时变为**“中止运行”**按钮调用 `runStore.abortTask(task.id)`；若最新 `changeSet` 含 `checkpointRef`，提供“回滚此次改动”按钮（二次确认）。
-4. **`features/council-board/`**：
-   - 五栏横向看板，每栏独立 `observer` 组件 `CouncilColumn`（流式输出仅重绘正在输出的那一栏，其他四栏 0 重绘）。
+4. **`features/code-board/`**：
+   - 五栏横向看板，每栏独立 `observer` 组件 `CodeColumn`（流式输出仅重绘正在输出的那一栏，其他四栏 0 重绘）。
    - 模型选择器用 `Combobox`，思考档用 `Select`。
    - **实时推理与工具活动可视化**：
      - 流式输出区支持折叠展示 `reasoningText`（思考过程）与 `streamText`（正文）。
@@ -594,7 +594,7 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
    - `NoteCard`：独立 `observer` 组件，内部自管展开态与输入草稿；“加入主流程”直接调用 `note.adoptionText` 填入对应栏的追问草稿。
 5. **`features/settings/`**：
    - Ark UI `Dialog` 封装；分 Tab 管理：
-     1. **连接与安全**：云端 `WORKBENCH_AUTH_TOKEN`、本地代理 URL 与 `X-Council-Token`（存浏览器本地，绝不进云端同步快照）。
+     1. **连接与安全**：云端 `WORKBENCH_AUTH_TOKEN`、本地代理 URL 与 `X-Code-Token`（存浏览器本地，绝不进云端同步快照）。
      2. **模型能力**：`ModelCapsTable`（使用 `observer` 直接消费 `workbench.settings`）。
      3. **角色提示词**：四角色 Prompt 编辑与一键重置默认。
 
@@ -605,7 +605,7 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 - 执行全量最终校验：
   1. `pnpm typecheck`
   2. `pnpm exec prettier --check .`
-  3. `pnpm --filter @council/web build`
+  3. `pnpm --filter @code/web build`
 
 ---
 
@@ -620,7 +620,7 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 2. 禁止任何 any / as any / @ts-ignore / 基于错误文案的字符串判断。
 3. 严禁编写任何测试文件（*.test.* / *.spec.*），不要引入 vitest，由我自行测试。
 4. 每个逻辑块（函数、类型声明、Zod Schema、类及类成员）上方必须加上清晰的 `// 中文注释`。
-5. 每个 Phase 结束只需跑通 `pnpm typecheck` 与 `pnpm exec prettier --check .` 自检即可直接进入下一 Phase；Phase 6 结束后额外确认 `pnpm --filter @council/web build` 通过，再一次性提交最终汇报（新增/修改文件清单、关键架构落地点及潜在风险点）供最终验收。
+5. 每个 Phase 结束只需跑通 `pnpm typecheck` 与 `pnpm exec prettier --check .` 自检即可直接进入下一 Phase；Phase 6 结束后额外确认 `pnpm --filter @code/web build` 通过，再一次性提交最终汇报（新增/修改文件清单、关键架构落地点及潜在风险点）供最终验收。
 ```
 
 ---

@@ -1,5 +1,6 @@
 export * from './domain.js'
 export * from './errors.js'
+export * from './llm.js'
 export * from './local-agent.js'
 export * from './model-caps.js'
 export * from './sync.js'
