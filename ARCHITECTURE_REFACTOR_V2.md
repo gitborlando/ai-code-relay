@@ -21,13 +21,14 @@
 - **禁止绕过响应式**：所有读取 MobX / `mobx-keystone` 状态的 React 组件必须用 `observer()` 包裹；严禁根部 `refresh(v => v + 1)` 强制整树重渲染。
 - **禁止在渲染层写业务逻辑**：组件中禁止直接调用 `fetch`、拼接 Prompt、解析 VS Code 引用、操作 `localStorage` / `IndexedDB` 或维护全局业务 `useState`。
 - **禁止同步大对象写 `localStorage`**：工作台领域数据必须经由 `IndexedDB` 异步增量持久化。
-- **禁止未测试即宣告完成**：每个 Phase 必须自带 Vitest 单元测试/集成测试并通过 `pnpm typecheck`、`pnpm test`、`pnpm exec prettier --check .`。
+- **禁止编写测试文件**：本项目由用户自行测试，施工全程**严禁**创建任何单元测试/集成测试文件（`*.test.ts` / `*.spec.ts`），也不要安装或配置 `vitest`。
+- **强制中文块注释**：每个逻辑块——包括所有函数、类型声明（`type` / `interface` / Zod Schema）、类及类成员（属性、方法、getter/setter）以及核心分支逻辑——上方必须写清晰的 `// 中文注释` 说明职责。
+- **静态检查兜底**：每个 Phase 结束后只需通过 `pnpm typecheck` 与 `pnpm exec prettier --check .` 自检即可直接进入下一 Phase，不在中途暂停 Review；全部 6 个 Phase 完成后再一次性做最终验收与 Review。
 
 ### 0.3 统一技术栈与依赖约定
 
 在根目录和子包补齐以下标准依赖（严格对齐，避免重复造轮子）：
 
-- **根仓库 devDependencies**：`vitest`（统一测试框架）、`@vitest/coverage-v8`（可选）。
 - **`packages/contracts`**：
   - `dependencies`: `zod` (`^3.24.0`)、`zod-to-json-schema`（用于从 Zod 单源生成 LLM Function Calling JSON Schema）。
   - `package.json` 必须配置规范的 `exports` 字段（同时支持源码 TS 直引，便于 Vite 与 `tsx` 无构建步骤联动），并让 `apps/web` 与 `apps/local-agent` 通过 `"@council/contracts": "workspace:*"` 显式依赖。
@@ -166,11 +167,11 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 
 ## 2. 分阶段施工计划总览
 
-严格按以下 **6 个 Phase** 串行推进。**每完成一个 Phase，必须停下来执行验收命令并经主架构师审核通过后，才能开启下一个 Phase。**
+严格按以下 **6 个 Phase** 串行推进。**不再中途停下来做人工 Review（节省 Token）**：每个 Phase 完成后仅做轻量静态自检（`pnpm typecheck` 与 `prettier`），确认通过后直接推进下一个 Phase；**待 Phase 1 ~ Phase 6 全部完工后，再统一进行最终验收与 Review**。
 
 | Phase       | 核心交付                                                                                   | 建议施工模型           | 建议思考程度            | 依赖前置      |
 | :---------- | :----------------------------------------------------------------------------------------- | :--------------------- | :---------------------- | :------------ |
-| **Phase 1** | 契约层 `packages/contracts` + 根测试基建                                                   | GPT-6.2 / 旗舰编程模型 | **High（高）**          | 无            |
+| **Phase 1** | 契约层 `packages/contracts`                                                                | GPT-6.2 / 旗舰编程模型 | **High（高）**          | 无            |
 | **Phase 2** | 本地代码引擎 `apps/local-agent` 完整重写（Hono RPC + `edit_file` + `rg` + Token Auth）     | GPT-6.2 / 旗舰编程模型 | **High（高）**          | Phase 1       |
 | **Phase 3** | 前端领域层（Keystone 充血模型树 + DAG 状态机）+ IndexedDB 增量持久化                       | GPT-6.2 / 旗舰编程模型 | **High（高）**          | Phase 1       |
 | **Phase 4** | Agent Runtime 执行引擎（LLM Adapter + Tool Registry + Agent Loop + `RunStore` + Workflow） | GPT-6.2 / 旗舰编程模型 | **High（高）**          | Phase 1, 2, 3 |
@@ -183,9 +184,9 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 
 ---
 
-### Phase 1：契约层 `packages/contracts` 与测试基建
+### Phase 1：契约层 `packages/contracts`
 
-> **目标**：把 `packages/contracts` 建成全仓库唯一类型与协议真相源，统一所有术语命名，搭建 Vitest 测试基建。
+> **目标**：把 `packages/contracts` 建成全仓库唯一类型与协议真相源，统一所有术语命名。
 > **思考程度要求**：**High**
 
 #### 1.1 术语彻底对齐（消除历史漂移）
@@ -253,14 +254,11 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
    - `SyncManifestSchema`: `z.object({ schemaVersion: z.number(), entities: z.record(z.string(), SyncEntityMetaSchema) })`
    - `SyncConflictSchema`: `{ key, localRev, remoteRev, baseRev, localRaw, remoteRaw }`
 
-7. **根测试基建**：
-   - 在根目录 `package.json` 添加 `vitest` 与 `"test": "vitest run"`、`vitest.config.ts`（支持 workspace projects 或多目录测试匹配）。
-
-#### 1.3 Phase 1 验收标准
+#### 1.3 Phase 1 自检标准（通过后直接进入 Phase 2）
 
 - `packages/contracts` 可被 `apps/web` 和 `apps/local-agent` 正常 `import { ... } from '@council/contracts'`。
-- 为 `errors.ts`、`domain.ts`（含 V1 -> V2 Migration）、`model-caps.ts`、`tools.ts`（验证生成的 JSON Schema 结构无 `$schema`、必填项正确）编写完整 Vitest 单元测试。
-- `pnpm typecheck` 与 `pnpm test` 全绿。
+- 所有函数、类型声明、Schema、类及成员均已补齐 `// 中文注释`，且未创建任何测试文件。
+- `pnpm typecheck` 与 `pnpm exec prettier --check .` 全绿。
 
 ---
 
@@ -283,7 +281,7 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 
 2. **`security/path-guard.ts`（路径沙箱守卫）**：
 
-   - 独立可单测类 `PathGuard`，继承并强化旧实现的安全规则：
+   - 独立类 `PathGuard`，继承并强化旧实现的安全规则：
      - 屏蔽 `node_modules`、`.git`、`.env*`、`.ssh`、`.aws`、`.gnupg`、`.npmrc`、`.netrc`、`.pypirc`、`id_rsa`、`id_ed25519`、`credentials*`、`secret*`、`*.pem`、`*.key`、`*.p12`、`*.pfx`。
      - 拒绝空字节、绝对路径（含 Windows 盘符）、`..` 穿越。
      - 逐级 `fs.lstat` 检查，根目录及所有中间/目标节点一律禁止符号链接。
@@ -291,7 +289,7 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 
 3. **`workspace/root-store.ts`（本机根目录持久化权威源）**：
 
-   - 默认持久化路径 `~/.council-relay/roots.json`（支持构造注入自定义路径便于测试）。
+   - 默认持久化路径 `~/.council-relay/roots.json`（支持构造注入自定义路径）。
    - 启动自动加载；`setRoots(workspaceId, roots)` 校验每个路径真实存在、非符号链接、非敏感目录、`realpath` 归一化后，通过 **写临时文件 + `fs.rename` 原子落盘**。
    - 进程重启不丢失配置，前端不再需要每次跑任务前强行 `PUT /roots` 兜底（仅在用户修改绑定目录时调用）。
 
@@ -343,17 +341,12 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
      严禁破坏链式类型推断（例如把路由拆散到不返回新类型的 `registerRoutes(app)` 函数里，导致 `LocalAgentApp` 退化成泛化 `Hono`）。
    - 全局 `app.onError` 统一将 `AppError` 与未知错误转为标准 `ErrorEnvelope`。
 
-#### 2.3 Phase 2 验收标准
+#### 2.3 Phase 2 自检标准（通过后直接进入 Phase 3）
 
 - 删除 `apps/local-agent/src_legacy`。
-- 编写完整的 Vitest 测试套件（覆盖临时真实目录与临时 Git 仓库）：
-  - `PathGuard`（路径穿越、符号链接、Windows 风格路径、敏感文件拦截）
-  - `Auth`（Origin 拒绝、无 Token 拒绝、正确 Token 放行、`/health` 免 Token）
-  - `FileService`（BOM/UTF-16/CRLF 保真、分段读取、`edit_file` 成功 / 乐观锁冲突 `FILE_CONFLICT` / 锚点不存在 / 锚点歧义、原子写入、`OMISSION_DETECTED`）
-  - `SearchService`（`rg`/`git-grep`/`node` 引擎测试 + `.gitignore` + 敏感文件过滤）
-  - `GitService`（已跟踪+未跟踪结构化 diff、锁文件截断、checkpoint 创建与恢复）
-  - `Hono RPC` 端到端类型验证（确保 `hc<LocalAgentApp>` 可无断言推导所有接口输入输出）。
-- `pnpm typecheck` 与 `pnpm test` 全绿。
+- 确认 `export type LocalAgentApp = typeof routes` 完整保留 Hono 链式 RPC 类型推导，无类型退化。
+- 所有函数、类型声明、类及成员均已补齐 `// 中文注释`，且未创建任何测试文件。
+- `pnpm typecheck` 与 `pnpm exec prettier --check .` 全绿。
 
 ---
 
@@ -408,7 +401,7 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
      - `settings`（单条 `global`）
      - `workspaces`（按 `workspace.id` 存元数据 `{ id, name, taskIds, updatedAt }`）
      - `tasks`（按 `task.id` 存完整 Task 快照）
-   - 提供可注入内存实现的 `StorageAdapter` 接口，方便 Vitest 在 Node 环境无头测试。
+   - 提供可注入的 `StorageAdapter` 接口，解耦具体存储实现。
 2. **`persistence-driver.ts`**：
    - **首次启动迁移**：若 IndexedDB 为空但 `localStorage` 存在旧 key `council-workbench-v2`，自动读取、跑 `migrateWorkbenchSnapshot`、写入 IndexedDB 并标记迁移完成（不破坏旧 key 直到成功写入）。
    - **增量脏追踪**：监听 `mobx-keystone` 的 `onPatch(workbench, (patch) => ...)`：
@@ -416,13 +409,11 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
      - 将变更聚合 ID 加入 `dirtySet`，经 **300ms 防抖**后在一个 IndexedDB 事务中只写入发生变化的记录；
      - 向外暴露 `onEntityMutated` 事件流，供 Phase 5 的同步引擎订阅。
 
-#### 3.4 Phase 3 验收标准
+#### 3.4 Phase 3 自检标准（通过后直接进入 Phase 4）
 
-- 编写完整的 Vitest 测试：
-  - 验证 `TaskModel` 的产物 DAG（生成 A/B -> 互审 A/B -> 重试 A 后旧互审自动失效不再被 `mergeInputs` 误用 -> 重新互审 -> 融合 -> 执行 -> 复查 -> 返工完整链路）。
-  - 验证 `fromDomainSnapshot` 对 V1 老快照的无损迁移。
-  - 验证 `PersistenceDriver`：`onPatch` 仅标记修改的单个 `taskId` 为 dirty，防抖后只落盘该 Task 而不全量重写其他 Task；删除 Task 同步清理存储并产生删除事件。
-- `pnpm typecheck` 与 `pnpm test` 全绿。
+- 确认 `TaskModel` 的产物 DAG（`parentIds` 血缘、`currentReviewRound`、`mergeInputs`、`stageCapabilities`）、V1->V2 迁移与 `PersistenceDriver` 增量落盘逻辑完整实现。
+- 所有函数、类型声明、类及成员均已补齐 `// 中文注释`，且未创建任何测试文件。
+- `pnpm typecheck` 与 `pnpm exec prettier --check .` 全绿。
 
 ---
 
@@ -490,14 +481,11 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
      - `review` 调用新的结构化 `git/diff`，组装清晰的文件清单 + 截断提示给审阅模型。
      - 所有阶段执行前先检查 `task.stageCapabilities`，不满足前置条件抛 `AppError('STAGE_PRECONDITION_FAILED', ...)`。
 
-#### 4.2 Phase 4 验收标准
+#### 4.2 Phase 4 自检标准（通过后直接进入 Phase 5）
 
-- 编写完整的 Vitest 测试（使用 Mock `LlmProvider` 与 Mock `LocalAgentClient`）：
-  - SSE 流分块/CRLF/reasoning_delta/截断断流报错测试。
-  - `ToolRegistry` 中间件链测试（只读角色调 `edit_file` 被 `TOOL_PERMISSION_DENIED` 拦截、Zod 参数非法回传错误让模型重试、超 40 次读取被预算拦截）。
-  - `AgentLoop` 多轮 tool-calling + 中途 `AbortController` 立即中止测试。
-  - `WorkflowOrchestrator` + `RunStore` 完整端到端流程测试（含多任务并行运行、互审产物 `parentIds` 血缘正确、执行前打 checkpoint、失败不影响另一栏已产出的方案）。
-- `pnpm typecheck` 与 `pnpm test` 全绿。
+- 确认 `engine/` 目录零 `react` 导入，SSE 解析、4 层工具洋葱中间件、`AgentLoop` 级联中止、`RunStore` 并发会话与 `WorkflowOrchestrator` 8 个动作均已完整落地。
+- 所有函数、类型声明、类及成员均已补齐 `// 中文注释`，且未创建任何测试文件。
+- `pnpm typecheck` 与 `pnpm exec prettier --check .` 全绿。
 
 ---
 
@@ -534,7 +522,7 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 
 #### 5.4 Blob 内容寻址本地缓存（`apps/web/src/infra/sync/blob-cache.ts`）
 
-- 因为 Blob 地址是不可变 SHA-256，使用 Browser `Cache API`（降级到内存 `Map` 供单测）做**内容寻址永久缓存**：
+- 因为 Blob 地址是不可变 SHA-256，使用 Browser `Cache API`（不支持时降级到内存 `Map` 兜底）做**内容寻址永久缓存**：
   - `upload(file)`：计算 SHA-256 -> 检查远端是否存在 -> 上传 -> 同步写入本地 Cache。
   - `getBlob(hash)`：优先命本地 Cache（0 网络请求）-> 未命中再走远端拉取 + SHA-256 完整性校验 + 回填 Cache。
   - `toDataUrl(attachment)`：基于缓存 Blob 转 DataURL 并附带轻量 LRU 内存缓存，彻底消除每次发消息重复下载图片。
@@ -555,14 +543,11 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
        - 双端均修改且 hash 不同 -> 记入 `observable conflicts: SyncConflict[]`，由 UI 弹窗让用户按单任务精细选择“保留本地”或“采用云端”（也可一键全部解决），彻底告别“整库覆盖”的 `window.confirm`。
    - 支持订阅 `PersistenceDriver.onEntityMutated` 做可选自动后台静默同步（防抖 2 秒），并暴露 MobX 可观察的同步状态（`idle | syncing | conflict | error`, `lastSyncedAt`, `pendingCount`）。
 
-#### 5.6 Phase 5 验收标准
+#### 5.6 Phase 5 自检标准（通过后直接进入 Phase 6）
 
-- 编写完整的 Vitest 测试：
-  - Edge/Cloud 鉴权中间件测试（无 Token 拒绝、错误 Token 拒绝、正确 Token 放行、本地开发回退策略）。
-  - `SyncEngine` 全场景测试：仅本地改、仅远端改、双方改不同 Task 自动无感合并、墓碑删除传播、同一 Task 双端冲突检出与手动裁决解决、并发限流验证。
-  - `BlobCache` 命中缓存免请求 + SHA-256 篡改检测测试。
-  - `RefResolver` 多种引用格式 + Windows 路径大小写 + 分段读取测试。
-- `pnpm typecheck` 与 `pnpm test` 全绿。
+- 确认 Edge/Cloud 鉴权中间件、`hc<LocalAgentApp>` 零断言客户端、`RefResolver`、`BlobCache` 与 `SyncEngine` 三方合并逻辑完整落地。
+- 所有函数、类型声明、类及成员均已补齐 `// 中文注释`，且未创建任何测试文件。
+- `pnpm typecheck` 与 `pnpm exec prettier --check .` 全绿。
 
 ---
 
@@ -617,36 +602,38 @@ edge/cloud  -> contracts (仅纯类型与 Zod 校验)
 
 - 删除 `apps/web/src_legacy`。
 - 更新根 `README.md` 与 `apps/local-agent/README.md` 与 `.env.example`，精确反映 V2 鉴权配置、Hono RPC 与新工具能力。
-- 执行全量校验：
+- 执行全量最终校验：
   1. `pnpm typecheck`
-  2. `pnpm test`
-  3. `pnpm exec prettier --check .`
-  4. `pnpm --filter @council/web build`
+  2. `pnpm exec prettier --check .`
+  3. `pnpm --filter @council/web build`
 
 ---
 
-## 4. 给派单人的逐 Phase 指挥指令模板
+## 4. 给派单人的施工指挥指令模板
 
-每开启一个 Phase 时，只需把对应段落发给施工 AI（例如 GPT-6.2）：
+施工仍严格按 Phase 1 -> 6 顺序分步推进，但**不中途停下来做人工 Review**，等全部完工后再一次性最终验收：
 
 ```text
-请严格按照项目根目录的 `ARCHITECTURE_REFACTOR_V2.md` 执行【Phase X】。
+请严格按照项目根目录的 `ARCHITECTURE_REFACTOR_V2.md` 按顺序从【Phase 1】施工至【Phase 6】（或指定执行【Phase X】，完成后无需等待中途 review，直接继续下一 Phase）。
 要求：
-1. 先通读文档第 0 节（全局工程铁律）与【Phase X】全部条款，不得遗漏、不得降级实现、不得私自改动契约字段名。
+1. 先通读文档第 0 节（全局工程铁律）与对应 Phase 全部条款，不得遗漏、不得降级实现、不得私自改动契约字段名。
 2. 禁止任何 any / as any / @ts-ignore / 基于错误文案的字符串判断。
-3. 必须补齐本 Phase 要求的所有 Vitest 测试，并实际运行 `pnpm typecheck`、`pnpm test`、`pnpm exec prettier --check .` 确认全绿后再汇报。
-4. 汇报时列出：新增/修改文件清单、关键架构落地点、测试结果，以及是否发现任何与文档冲突的问题。
+3. 严禁编写任何测试文件（*.test.* / *.spec.*），不要引入 vitest，由我自行测试。
+4. 每个逻辑块（函数、类型声明、Zod Schema、类及类成员）上方必须加上清晰的 `// 中文注释`。
+5. 每个 Phase 结束只需跑通 `pnpm typecheck` 与 `pnpm exec prettier --check .` 自检即可直接进入下一 Phase；Phase 6 结束后额外确认 `pnpm --filter @council/web build` 通过，再一次性提交最终汇报（新增/修改文件清单、关键架构落地点及潜在风险点）供最终验收。
 ```
 
 ---
 
-## 5. 架构师逐 Phase 验收清单（防施工 AI 偷工减料）
+## 5. 架构师最终一次性验收清单（Phase 6 全部完成后统一 Review）
 
-每个 Phase 交单时，重点查这 6 条：
+全部 Phase 交单后，一次性重点查这 8 条：
 
 1. **查 `any` 渗透**：全局搜 `as any`、`@ts-ignore`、`: any`，必须为 0。
-2. **查契约单一真相**：`apps/web` 和 `apps/local-agent` 里不允许再出现手写的 `LocalRoot` / `ArtifactKind` / `ModelCapability` 重复定义。
-3. **查 Hono RPC 链路（Phase 2 & 5）**：打开 `infra/local-agent/client.ts`，确认没有手写 URL 字符串拼接和 `as { ... }` 强转，返回值类型直接来自 `hc<LocalAgentApp>`。
-4. **查 MobX 规范（Phase 3 & 6）**：确认所有 Model 都是 `@model` 充血类、UI 组件全部包 `observer()`、没有任何 `refresh(v => v + 1)` 或 `onSnapshot` 全量写 `localStorage`。
-5. **查执行引擎隔离（Phase 4）**：确认 `engine/` 目录下零 `react` 导入，`AbortController` 能真正中断 `fetch` 和工具循环。
-6. **查安全底线（Phase 2 & 5）**：确认 `local-agent` 默认启用 Token 校验、Edge/Cloud 函数在公网未配 Token 时不会裸奔。
+2. **查无多余测试文件**：确认仓库内未新增任何 `*.test.*` / `*.spec.*` 文件及 `vitest` 依赖。
+3. **查中文块注释**：抽查核心模块，确认函数、类型声明、类及类成员均带有清晰的 `// 中文注释`。
+4. **查契约单一真相**：`apps/web` 和 `apps/local-agent` 里不允许再出现手写的 `LocalRoot` / `ArtifactKind` / `ModelCapability` 重复定义。
+5. **查 Hono RPC 链路（Phase 2 & 5）**：打开 `infra/local-agent/client.ts`，确认没有手写 URL 字符串拼接和 `as { ... }` 强转，返回值类型直接来自 `hc<LocalAgentApp>`。
+6. **查 MobX 规范（Phase 3 & 6）**：确认所有 Model 都是 `@model` 充血类、UI 组件全部包 `observer()`、没有任何 `refresh(v => v + 1)` 或 `onSnapshot` 全量写 `localStorage`。
+7. **查执行引擎隔离（Phase 4）**：确认 `engine/` 目录下零 `react` 导入，`AbortController` 能真正中断 `fetch` 和工具循环。
+8. **查安全底线（Phase 2 & 5）**：确认 `local-agent` 默认启用 Token 校验、Edge/Cloud 函数在公网未配 Token 时不会裸奔。
